@@ -7,6 +7,8 @@ initializePaymentService();
 
 import express from "express";
 import cors from "cors";
+import http from "http";
+import { Server as IOServer } from "socket.io";
 import mongoose from "mongoose";
 import userroutes from "./routes/auth.js"
 import questionroute from "./routes/question.js"
@@ -21,6 +23,8 @@ import stackoverflowroutes from "./routes/stackoverflow.js"
 import roleroutes from "./routes/roles.js"
 
 const app = express();
+// HTTP server for Socket.IO
+const server = http.createServer(app);
 
 // Security: Configure CORS with whitelist
 const corsOptions = {
@@ -56,7 +60,27 @@ mongoose
   .connect(databaseurl)
   .then(() => {
     console.log("✅ Connected to MongoDB");
-    app.listen(PORT, () => {
+    // initialize Socket.IO and attach to express app
+    const io = new IOServer(server, { cors: corsOptions });
+    app.set('io', io);
+
+    io.on('connection', (socket) => {
+      console.log('🔌 Socket connected:', socket.id);
+
+      // Clients should call `socket.emit('register', userId)` after connecting
+      socket.on('register', (userId) => {
+        if (userId) {
+          socket.join(userId);
+          console.log(`Socket ${socket.id} joined room ${userId}`);
+        }
+      });
+
+      socket.on('disconnect', () => {
+        console.log('Socket disconnected:', socket.id);
+      });
+    });
+
+    server.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);
     });
   })

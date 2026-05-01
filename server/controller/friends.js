@@ -74,6 +74,20 @@ export const sendFriendRequest = async (req, res) => {
       link: '/friends'
     });
 
+    // Emit real-time event to recipient if connected
+    try {
+      const io = req.app.get('io');
+      if (io) {
+        io.to(userId).emit('friend_request_received', {
+          friendshipId: friendship._id,
+          requester: { _id: requester._id, name: requester.name },
+          message: `${requester.name} sent you a friend request`
+        });
+      }
+    } catch (e) {
+      console.error('Socket emit error (friend_request_received):', e.message);
+    }
+
     res.status(201).json({ message: "Friend request sent", friendship });
   } catch (error) {
     console.error("Send friend request error:", error);
@@ -126,6 +140,20 @@ export const acceptFriendRequest = async (req, res) => {
       link: '/friends'
     });
 
+    // Emit real-time event to requester that their request was accepted
+    try {
+      const io = req.app.get('io');
+      if (io) {
+        io.to(userId).emit('friend_request_accepted', {
+          friendshipId: friendship._id,
+          accepter: { _id: recipientId, name: accepter.name },
+          message: `${accepter.name} accepted your friend request`
+        });
+      }
+    } catch (e) {
+      console.error('Socket emit error (friend_request_accepted):', e.message);
+    }
+
     res.status(200).json({ message: "Friend request accepted", friendship });
   } catch (error) {
     console.error("Accept friend request error:", error);
@@ -149,6 +177,31 @@ export const rejectFriendRequest = async (req, res) => {
       return res.status(404).json({ message: "Friend request not found" });
     }
 
+    // Notify requester about rejection and emit socket event
+    try {
+      const recipient = await User.findById(recipientId).select('name');
+      await Notification.create({
+        recipient: userId,
+        sender: recipientId,
+        type: 'friend_rejected',
+        title: 'Friend Request Rejected',
+        message: `${recipient.name} rejected your friend request`,
+        referenceId: recipientId,
+        referenceModel: 'user',
+        link: '/friends'
+      });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.to(userId).emit('friend_request_rejected', {
+          requesterId: userId,
+          recipient: { _id: recipientId, name: recipient.name },
+          message: `${recipient.name} rejected your friend request`
+        });
+      }
+    } catch (e) {
+      console.error('Socket emit error (friend_request_rejected):', e.message);
+    }
     res.status(200).json({ message: "Friend request rejected" });
   } catch (error) {
     console.error("Reject friend request error:", error);

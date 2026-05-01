@@ -84,6 +84,44 @@ export const Askquestion = async (req, res) => {
     return res.status(400).json({ message: "Maximum 5 tags allowed" });
   }
   
+  // Check subscription-based question posting limits
+  try {
+    const userData = await user.findById(postquestiondata.userid);
+    if (!userData) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // Count questions posted today
+    const questionsToday = await question.countDocuments({
+      userid: postquestiondata.userid,
+      askedon: { $gte: today }
+    });
+
+    // Determine limit based on subscription plan
+    let questionLimit = 1; // Free plan default
+    const subPlan = userData.subscription?.plan || 'free';
+    
+    if (subPlan === 'free') questionLimit = 1;
+    else if (subPlan === 'bronze') questionLimit = 5;
+    else if (subPlan === 'silver') questionLimit = 10;
+    else if (subPlan === 'gold') questionLimit = Infinity;
+
+    if (questionLimit !== Infinity && questionsToday >= questionLimit) {
+      return res.status(403).json({
+        message: `You have reached your daily question limit for your ${subPlan} plan. Daily limit: ${questionLimit}. Upgrade your subscription for more questions.`,
+        plan: subPlan,
+        limit: questionLimit,
+        posted_today: questionsToday
+      });
+    }
+  } catch (error) {
+    console.error("Subscription check error:", error);
+    return res.status(500).json({ message: "Error checking subscription limits" });
+  }
+  
   const postques = new question({ ...postquestiondata });
   try {
     await postques.save();
