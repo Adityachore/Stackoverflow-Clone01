@@ -1,6 +1,6 @@
 import Friendship from "../models/friendship.js";
 import Follow from "../models/follow.js";
-import User from "../models/auth.js";
+import User from "../models/auth-model.js";
 import Notification from "../models/notification.js";
 import mongoose from "mongoose";
 

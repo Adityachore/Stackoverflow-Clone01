@@ -23,7 +23,7 @@ import {
   addFriendByCode,
   getFriendCount,
   getCurrentUser,
-} from "../controller/auth.js";
+} from "../controller/auth-controller.js";
 
 const router = express.Router();
 import auth from "../middleware/auth.js";

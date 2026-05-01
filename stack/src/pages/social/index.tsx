@@ -197,7 +197,9 @@ const PostItem = ({ post, currentUser, handleLike, handleComment, handleShare }:
         setTimeout(() => setIsAnimating(false), 300);
     };
 
-    const isLiked = post.likes?.some((id: string) => id === currentUser?._id);
+    const isLiked = post.likes?.some((id: any) => 
+        (id?._id || id)?.toString() === currentUser?._id?.toString()
+    );
 
     const handleSubmitComment = () => {
         if (commentText.trim()) {
@@ -294,7 +296,7 @@ const PostItem = ({ post, currentUser, handleLike, handleComment, handleShare }:
                     <button onClick={() => setShowComments(!showComments)} className="hover:text-blue-500 transition-colors">
                         {post.comments?.length || 0} comments
                     </button>
-                    <span>{post.shares?.length || 0} shares</span>
+                    <span>{post.shares?.length || post.sharedCount || 0} shares</span>
                 </div>
             </div>
 
@@ -421,6 +423,29 @@ const SocialFeed = () => {
     const [postingLimit, setPostingLimit] = useState(0);
     const [canPost, setCanPost] = useState(false);
 
+    // Fetch ALL users from DB and current user's friends on mount
+    const fetchUsersAndFriends = async () => {
+        if (!user) return;
+        try {
+            let friendIds: string[] = [];
+            try {
+                const { data: friendsList } = await getFriendsList();
+                const accepted = friendsList || [];
+                setCurrentFriends(accepted);
+                friendIds = accepted.map((f: any) => f._id);
+            } catch (err) {
+                console.error("Failed to fetch friends list:", err);
+            }
+            const { data } = await getAllUsers();
+            const filtered = (data || []).filter((u: any) =>
+                u._id !== user?._id && !friendIds.includes(u._id)
+            );
+            setPotentialFriends(filtered);
+        } catch (err) {
+            console.error("Failed to fetch users:", err);
+        }
+    };
+
     // Fetch feed on mount
     const fetchFeed = async () => {
         if (!user) {
@@ -430,6 +455,14 @@ const SocialFeed = () => {
         try {
             const { data } = await getFeed();
             setPosts(data);
+            // Count how many posts current user made today
+            const todayStart = new Date();
+            todayStart.setHours(0, 0, 0, 0);
+            const todayCount = (data || []).filter((p: any) =>
+                p.userId?.toString() === user?._id?.toString() &&
+                new Date(p.createdAt) >= todayStart
+            ).length;
+            setPostsToday(todayCount);
         } catch (err) {
             console.error(err);
         } finally {
@@ -439,32 +472,11 @@ const SocialFeed = () => {
 
 
     useEffect(() => {
-        if (activeTab === 'friends' && user) {
-            const fetchUsersAndFriends = async () => {
-                try {
-                    // Fetch current friends from Friendship model
-                    let friendIds: string[] = [];
-                    try {
-                        const { data: friendsList } = await getFriendsList();
-                        setCurrentFriends(friendsList || []);
-                        friendIds = (friendsList || []).map((f: any) => f._id);
-                    } catch (err) {
-                        console.error("Failed to fetch friends list:", err);
-                    }
-
-                    // Fetch all users and filter suggestions
-                    const { data } = await getAllUsers();
-                    const filtered = data.filter((u: any) => 
-                        u._id !== user?._id && !friendIds.includes(u._id)
-                    );
-                    setPotentialFriends(filtered);
-                } catch (err) {
-                    console.error(err);
-                }
-            };
+        // Fetch friends + all users on mount — needed for stories and posting limits
+        if (user) {
             fetchUsersAndFriends();
         }
-    }, [activeTab, user]);
+    }, [user]);
 
     useEffect(() => {
         if (user) {
@@ -474,7 +486,7 @@ const SocialFeed = () => {
         }
     }, [user, initialLoading]);
 
-    // Task 1: Calculate posting limit based on friend count
+    // Task 1: Calculate posting limit based on friend count AND posts used today
     useEffect(() => {
         if (user && currentFriends) {
             const count = currentFriends.length;
@@ -487,20 +499,23 @@ const SocialFeed = () => {
             else if (count >= 10) limit = Infinity;
             
             setPostingLimit(limit);
-            setCanPost(limit > 0);
+            // canPost is true only if limit allows AND user hasn't hit daily limit
+            const withinDailyLimit = limit === Infinity || postsToday < limit;
+            setCanPost(limit > 0 && withinDailyLimit);
         }
-    }, [currentFriends, user]);
+    }, [currentFriends, user, postsToday]);
 
     const handleAddFriend = async (friendId: string) => {
         try {
             await addFriend(friendId);
             toast.success("Friend request sent!");
-            // Remove from list
+            // Remove from potential list, re-fetch friends to update limits
             setPotentialFriends(prev => prev.filter(p => p._id !== friendId));
+            fetchUsersAndFriends(); // refresh friend count for posting limits
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to add friend");
         }
-    }
+    };
 
     // Handle local file selection
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -574,6 +589,7 @@ const SocialFeed = () => {
             setDescription("");
             clearMedia();
             setUploadProgress(0);
+            setPostsToday(prev => prev + 1); // increment today's count immediately
             fetchFeed(); // Refresh
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to create post. Check your friend limits.");
@@ -585,7 +601,7 @@ const SocialFeed = () => {
 
     const handleLike = async (id: string) => {
         try {
-            await likePost(id, {});
+            await likePost(id);
             // Optimistic update or refresh
             fetchFeed();
         } catch (err) {
@@ -863,10 +879,18 @@ const SocialFeed = () => {
                                                         : 'text-orange-700 dark:text-orange-400'
                                                 }`}>
                                                     <p><strong>Friends:</strong> {friendCount}</p>
-                                                    <p><strong>Daily Limit:</strong> {postingLimit === Infinity ? 'Unlimited 🎉' : postingLimit === 0 ? 'No posts allowed' : `${postingLimit} post${postingLimit > 1 ? 's' : ''}`}</p>
-                                                    {!canPost && (
+                                                    <p><strong>Daily Limit:</strong> {postingLimit === Infinity ? 'Unlimited 🎉' : postingLimit === 0 ? 'No posts allowed' : `${postingLimit} post${postingLimit > 1 ? 's' : ''}/day`}</p>
+                                                    {postingLimit > 0 && postingLimit !== Infinity && (
+                                                        <p><strong>Used today:</strong> {postsToday} / {postingLimit}</p>
+                                                    )}
+                                                    {!canPost && friendCount === 0 && (
                                                         <p className="text-xs mt-2 flex items-center gap-1">
                                                             <span>👉</span> Add a friend to start posting!
+                                                        </p>
+                                                    )}
+                                                    {!canPost && friendCount > 0 && (
+                                                        <p className="text-xs mt-2 flex items-center gap-1">
+                                                            <span>⏰</span> Daily limit reached. Come back tomorrow!
                                                         </p>
                                                     )}
                                                 </div>
@@ -1031,8 +1055,8 @@ const SocialFeed = () => {
                                             </button>
                                             <button
                                                 type="submit"
-                                                disabled={isPosting || !description.trim()}
-                                                className={`px-6 py-2.5 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-lg font-medium hover:shadow-lg transition-all duration-200 ${(isPosting || !description.trim()) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                disabled={isPosting || !description.trim() || !canPost}
+                                                className={`px-6 py-2.5 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-lg font-medium hover:shadow-lg transition-all duration-200 ${(isPosting || !description.trim() || !canPost) ? 'opacity-50 cursor-not-allowed' : ''}`}
                                             >
                                                 {isPosting ? (
                                                     <span className="flex items-center gap-2">

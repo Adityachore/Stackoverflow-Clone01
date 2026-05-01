@@ -5,11 +5,19 @@ const userschema = mongoose.Schema({
   email: { type: String, required: true },
   password: { type: String, required: true },
   isVerified: { type: Boolean, default: false },
+  // Onboarding: set to true only after user fills name + mobile on first login
+  isProfileComplete: { type: Boolean, default: false },
   about: { type: String, default: "" },
   tags: { type: [String], default: [] },
   joinDate: { type: Date, default: Date.now },
   // Reputation system
   reputation: { type: Number, default: 1 },
+  // Role-based access control
+  role: { 
+    type: String, 
+    enum: ['user', 'moderator', 'admin'], 
+    default: 'user' 
+  },
   // Profile fields
   avatar: { type: String, default: "" },
   location: { type: String, default: "" },
@@ -85,6 +93,6 @@ const userschema = mongoose.Schema({
     resendCount: { type: Number, default: 0 },
     lastSentAt: Date
   }
-});
+}, { timestamps: true });
 
 export default mongoose.model("user", userschema);

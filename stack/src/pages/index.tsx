@@ -10,6 +10,7 @@ import { useEffect, useState, useRef } from "react";
 export default function Home() {
   const [questions, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [blendedNote, setBlendedNote] = useState(false);
   const router = useRouter();
 
   const searchQuery = (typeof router.query.search === 'string' ? router.query.search : "")?.toLowerCase() || "";
@@ -40,11 +41,50 @@ export default function Home() {
   // Get unique tags from questions
   const allTags = [...new Set(questions.flatMap((q: any) => q.questiontags || []))];
 
+  // Fetch questions from both local DB and StackOverflow API
   useEffect(() => {
     const fetchquestion = async () => {
       try {
-        const res = await axiosInstance.get("/question/getallquestion");
-        setQuestions(res.data.data || []);
+        // Fetch local questions
+        const localRes = await axiosInstance.get("/question/getallquestion");
+        let allQuestions = localRes.data.data || [];
+
+        // Fetch SO API trending questions
+        try {
+          const soRes = await axiosInstance.get("/stackoverflow/trending?limit=20", {
+            timeout: 5000
+          });
+          
+          // Transform SO API questions to match local schema
+          const soQuestions = (soRes.data.data || []).map((q: any) => ({
+            _id: `so_${q.id}`,
+            questiontitle: q.title,
+            questionbody: "",
+            questiontags: q.tags || [],
+            userid: `so_user_${q.id}`,
+            userposted: "StackOverflow",
+            askedon: q.created,
+            noofanswer: q.answers || 0,
+            views: q.views || 0,
+            upvote: Array(Math.max(0, q.score)).fill(null),
+            downvote: [],
+            acceptedAnswerId: null,
+            source: "stackoverflow",
+            externalLink: q.link,
+            description: ""
+          }));
+
+          // Blend questions: local first, then SO
+          allQuestions = [...allQuestions, ...soQuestions];
+          if (soQuestions.length > 0) {
+            setBlendedNote(true);
+          }
+        } catch (soError) {
+          console.warn('Could not fetch SO API questions:', soError);
+          // Continue with just local questions if SO API fails
+        }
+
+        setQuestions(allQuestions);
       } catch (error) {
         console.log(error);
       } finally {
@@ -101,7 +141,7 @@ export default function Home() {
       if (advancedFilters.dateRange !== 'all') {
         const questionDate = new Date(q.askedon);
         const now = new Date();
-        let cutoffDate = new Date();
+        const cutoffDate = new Date();
 
         switch (advancedFilters.dateRange) {
           case 'today':
@@ -177,6 +217,7 @@ export default function Home() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center mb-4 text-sm gap-2 sm:gap-4">
             <span className="text-gray-600">
               {filteredQuestions.length} question{filteredQuestions.length !== 1 ? "s" : ""}
+              {blendedNote && <span className="ml-2 text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded">{questions.filter((q: any) => q.source === 'stackoverflow').length} from StackOverflow API</span>}
             </span>
             <div className="flex flex-wrap gap-1 sm:gap-2">
               <button
@@ -395,7 +436,7 @@ export default function Home() {
           ) : (
             <div className="space-y-4">
               {filteredQuestions.map((question: any) => (
-                <div key={question._id} className="border-b border-gray-200 pb-4">
+                <div key={question._id} className={`border-b border-gray-200 pb-4 ${question.source === 'stackoverflow' ? 'bg-orange-50 p-3 rounded' : ''}`}>
                   <div className="flex flex-col sm:flex-row gap-4">
                     <div className="flex sm:flex-col items-center sm:items-center text-sm text-gray-600 sm:w-16 lg:w-20 gap-4 sm:gap-2">
                       <div className="text-center">
@@ -429,19 +470,32 @@ export default function Home() {
                       </div>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <Link
-                        href={`/questions/${question._id}`}
-                        className="text-blue-600 hover:text-blue-800 text-base lg:text-lg font-medium mb-2 block"
-                      >
-                        {question.questiontitle}
-                      </Link>
+                      {question.source === 'stackoverflow' ? (
+                        <a
+                          href={question.externalLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:text-blue-800 text-base lg:text-lg font-medium mb-2 block flex items-center gap-2"
+                        >
+                          {question.questiontitle}
+                          <Badge className="text-xs bg-orange-200 text-orange-800">SO</Badge>
+                          <span className="text-xs">↗</span>
+                        </a>
+                      ) : (
+                        <Link
+                          href={`/questions/${question._id}`}
+                          className="text-blue-600 hover:text-blue-800 text-base lg:text-lg font-medium mb-2 block"
+                        >
+                          {question.questiontitle}
+                        </Link>
+                      )}
                       <p className="text-gray-700 text-sm mb-3 line-clamp-2">
                         {question.questionbody}
                       </p>
 
                       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                         <div className="flex flex-wrap gap-1">
-                          {question.questiontags.map((tag: any) => (
+                          {(question.questiontags || []).map((tag: any) => (
                             <div key={tag}>
                               <Badge
                                 variant="secondary"
@@ -454,19 +508,31 @@ export default function Home() {
                         </div>
 
                         <div className="flex items-center text-xs text-gray-600 flex-shrink-0">
-                          <Link
-                            href={`/users/${question.userid}`}
-                            className="flex items-center"
-                          >
-                            <Avatar className="w-4 h-4 mr-1">
-                              <AvatarFallback className="text-xs">
-                                {question.userposted?.[0] || "U"}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="text-blue-600 hover:text-blue-800 mr-1">
-                              {question.userposted}
+                          {question.source !== 'stackoverflow' && (
+                            <Link
+                              href={`/users/${question.userid}`}
+                              className="flex items-center"
+                            >
+                              <Avatar className="w-4 h-4 mr-1">
+                                <AvatarFallback className="text-xs">
+                                  {question.userposted?.[0] || "U"}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="text-blue-600 hover:text-blue-800 mr-1">
+                                {question.userposted}
+                              </span>
+                            </Link>
+                          )}
+                          {question.source === 'stackoverflow' && (
+                            <span className="flex items-center mr-1">
+                              <Avatar className="w-4 h-4 mr-1">
+                                <AvatarFallback className="text-xs">SO</AvatarFallback>
+                              </Avatar>
+                              <span className="text-orange-600 mr-1">
+                                {question.userposted}
+                              </span>
                             </span>
-                          </Link>
+                          )}
 
                           <span>asked {new Date(question.askedon).toLocaleDateString()}</span>
                         </div>

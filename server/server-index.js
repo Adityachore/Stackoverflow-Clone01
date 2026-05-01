@@ -17,6 +17,8 @@ import subscriptionroutes from "./routes/subscription.js"
 import googleAuthRoutes from "./routes/googleAuth.js"
 import friendsroutes from "./routes/friends.js"
 import followroutes from "./routes/follow.js"
+import stackoverflowroutes from "./routes/stackoverflow.js"
+import roleroutes from "./routes/roles.js"
 
 const app = express();
 
@@ -45,6 +47,8 @@ app.use('/subscription', subscriptionroutes)
 app.use('/auth', googleAuthRoutes)
 app.use('/api/friends', friendsroutes)
 app.use('/api/follow', followroutes)
+app.use('/stackoverflow', stackoverflowroutes)
+app.use('/api/roles', roleroutes)
 const PORT = process.env.PORT || 5000;
 const databaseurl = process.env.MONGODB_URL || process.env.MONGODB_URI;
 

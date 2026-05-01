@@ -1,49 +1,66 @@
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 
-// Email transporter configuration
-// In production, use real SMTP credentials from environment variables
+// Detect whether real SMTP credentials are configured
+const SMTP_USER = process.env.SMTP_USER || '';
+const SMTP_PASS = process.env.SMTP_PASS || '';
+const hasRealSmtp = (
+    SMTP_USER.length > 0 &&
+    SMTP_USER !== 'your-email@gmail.com' &&
+    SMTP_PASS.length > 0 &&
+    SMTP_PASS !== 'your-app-password'
+);
+
+// Email transporter — uses Gmail with App Password
+// port 587 + STARTTLS works with Gmail App Passwords
 const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: process.env.SMTP_PORT || 587,
-    secure: false,
+    port: parseInt(process.env.SMTP_PORT || '587', 10),
+    secure: false,   // STARTTLS on port 587
     auth: {
-        user: process.env.SMTP_USER || 'your-email@gmail.com',
-        pass: process.env.SMTP_PASS || 'your-app-password'
+        user: SMTP_USER,
+        pass: SMTP_PASS
+    },
+    tls: {
+        rejectUnauthorized: false  // allow self-signed certs in dev
     }
 });
 
 /**
- * Send email
+ * Send email.
+ * If real SMTP credentials are configured, the email is ALWAYS sent
+ * regardless of NODE_ENV — so password-reset emails work in development.
+ * Falls back to console logging only when credentials are placeholder values.
  * @param {string} to - Recipient email
  * @param {string} subject - Email subject
  * @param {string} html - HTML content
  */
 export const sendEmail = async (to, subject, html) => {
-    try {
-        const mailOptions = {
-            from: process.env.SMTP_FROM || '"StackOverflow Clone" <noreply@stackoverflow-clone.com>',
-            to,
-            subject,
-            html
-        };
+    const mailOptions = {
+        from: process.env.SMTP_FROM || `"StackOverflow Clone" <${SMTP_USER}>`,
+        to,
+        subject,
+        html
+    };
 
-        // In development, log instead of sending
-        if (process.env.NODE_ENV !== 'production') {
-            console.log('[Email Service] Would send email:');
-            console.log('To:', to);
-            console.log('Subject:', subject);
-            console.log('Content:', html);
-            return { success: true, mock: true };
+    // If real SMTP credentials are present, send the actual email
+    if (hasRealSmtp) {
+        try {
+            const info = await transporter.sendMail(mailOptions);
+            console.log('[Email Service] Email sent successfully to:', to, '| MessageId:', info.messageId);
+            return { success: true, messageId: info.messageId };
+        } catch (error) {
+            console.error('[Email Service] Failed to send email to:', to, '| Error:', error.message);
+            return { success: false, error: error.message };
         }
-
-        const info = await transporter.sendMail(mailOptions);
-        console.log('[Email Service] Message sent:', info.messageId);
-        return { success: true, messageId: info.messageId };
-    } catch (error) {
-        console.error('[Email Service] Error:', error);
-        return { success: false, error: error.message };
     }
+
+    // No real credentials — log to console (dev placeholder mode)
+    console.log('[Email Service] No real SMTP credentials found — mock send:');
+    console.log('  To:', to);
+    console.log('  Subject:', subject);
+    console.log('  Content preview:', html.replace(/<[^>]+>/g, '').trim().slice(0, 200));
+    return { success: true, mock: true };
 };
 
 /**

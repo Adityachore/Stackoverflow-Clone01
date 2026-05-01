@@ -1,4 +1,4 @@
-import User from "../models/auth.js";
+import User from "../models/auth-model.js";
 import moment from "moment-timezone";
 import { SUBSCRIPTION_PLANS, createRazorpayOrder, verifyRazorpayPayment, processMockPayment } from "../services/payment.js";
 import { sendSubscriptionInvoice } from "../services/notification.js";

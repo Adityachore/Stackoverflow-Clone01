@@ -10,16 +10,41 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(null);
   const [initialLoading, setInitialLoading] = useState(true);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("user");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setUser(parsed);
-        setToken(parsed.token);
-      }
+  // Fetch fresh user from DB using stored token
+  const refreshUser = async () => {
+    if (typeof window === "undefined") return;
+    const stored = localStorage.getItem("user");
+    if (!stored) {
+      setInitialLoading(false);
+      return;
+    }
+    const parsed = JSON.parse(stored);
+    const storedToken = parsed?.token;
+    if (!storedToken) {
+      setInitialLoading(false);
+      return;
+    }
+    try {
+      const res = await axiosInstance.get("/user/me", {
+        headers: { Authorization: `Bearer ${storedToken}` }
+      });
+      const freshUser = res.data.data;
+      const newData = { ...freshUser, token: storedToken };
+      localStorage.setItem("user", JSON.stringify(newData));
+      setUser(freshUser);
+      setToken(storedToken);
+    } catch {
+      // Token invalid — clear stale data
+      localStorage.removeItem("user");
+      setUser(null);
+      setToken(null);
+    } finally {
       setInitialLoading(false);
     }
+  };
+
+  useEffect(() => {
+    refreshUser();
   }, []);
   const [loading, setloading] = useState(false);
   const [error, seterror] = useState(null);
@@ -158,6 +183,10 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setToken(null);
     localStorage.removeItem("user");
+    // Clear any session storage too
+    if (typeof window !== "undefined") {
+      sessionStorage.clear();
+    }
     toast.info("Logged out");
   };
 
@@ -195,6 +224,7 @@ export const AuthProvider = ({ children }) => {
         initialLoading,
         error,
         updateUserProfile,
+        refreshUser,
       }}
     >
       {children}

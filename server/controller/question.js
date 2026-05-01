@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import question from "../models/question.js";
-import user from "../models/auth.js";
+import user from "../models/auth-model.js";
 
 // Helper function to update reputation
 const updateReputation = async (userid, amount) => {

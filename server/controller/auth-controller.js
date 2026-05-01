@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import user from "../models/auth.js";
+import user from "../models/auth-model.js";
 import otpModel from "../models/otp.js";
 import Friendship from "../models/friendship.js";
 import bcrypt from "bcryptjs";

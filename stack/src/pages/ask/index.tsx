@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/AuthContext";
 import axiosInstance from "@/lib/axiosinstance";
 import { Plus, X } from "lucide-react";
 import { useRouter } from "next/router";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 
 const index = () => {
@@ -21,6 +21,9 @@ const index = () => {
     tags: [] as string[],
   });
   const [newTag, setNewTag] = useState("");
+  const [tagSuggestions, setTagSuggestions] = useState<any[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [loading, setLoading] = useState(false);
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
@@ -33,6 +36,61 @@ const index = () => {
       setFormData((prev) => ({ ...prev, tags: tagarray }));
     } else {
       setFormData((prev) => ({ ...prev, [id]: value }));
+    }
+  };
+
+  // Fetch tag suggestions from StackOverflow API
+  const fetchTagSuggestions = async (query: string) => {
+    if (query.length < 1) {
+      setTagSuggestions([]);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await axiosInstance.get(`/stackoverflow/autocomplete-tags?q=${query}`, {
+        timeout: 5000
+      });
+      setTagSuggestions(response.data.data || []);
+      setShowSuggestions(true);
+    } catch (error: any) {
+      console.error('Error fetching tag suggestions:', error);
+      // Silently fail for tag suggestions to not disrupt UX
+      setTagSuggestions([]);
+      if (error?.code === 'ECONNREFUSED') {
+        console.warn('Backend not available for tag autocomplete. Ensure backend is running on port 5000');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle tag input change with autocomplete
+  const handleTagInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setNewTag(value);
+    
+    if (value.trim().length > 0) {
+      fetchTagSuggestions(value);
+    } else {
+      setShowSuggestions(false);
+      setTagSuggestions([]);
+    }
+  };
+
+  // Handle selecting a suggestion
+  const handleSelectSuggestion = (tag: string) => {
+    if (formData.tags.length >= 5) {
+      toast.error("Maximum 5 tags allowed");
+      return;
+    }
+    if (!formData.tags.includes(tag)) {
+      setFormData({ ...formData, tags: [...formData.tags, tag] });
+      setNewTag("");
+      setShowSuggestions(false);
+      setTagSuggestions([]);
+    } else {
+      toast.info("This tag is already added");
     }
   };
   const handleSubmit = async (e: React.FormEvent) => {
@@ -170,25 +228,51 @@ const index = () => {
                 <p className="text-sm text-gray-600 mb-2">
                   Add up to 5 tags to describe what your question is about. (At least 1 required)
                 </p>
-                <div className="flex gap-2">
-                  <Input
-                    value={newTag}
-                    onChange={(e) => setNewTag(e.target.value)}
-                    placeholder="e.g. javascript react nextjs"
-                    className="w-full"
-                    disabled={formData.tags.length >= 5}
-                  />
-                  <Button
-                    onClick={handleAddTag}
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    className="bg-orange-600 text-white hover:bg-orange-700"
-                    disabled={formData.tags.length >= 5}
-                  >
-                    <Plus className="w-4 h-4" />
-                  </Button>
+                <div className="relative">
+                  <div className="flex gap-2">
+                    <Input
+                      value={newTag}
+                      onChange={handleTagInputChange}
+                      placeholder="e.g. javascript react nextjs - suggestions will appear below"
+                      className="w-full"
+                      disabled={formData.tags.length >= 5}
+                    />
+                    <Button
+                      onClick={handleAddTag}
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      className="bg-orange-600 text-white hover:bg-orange-700"
+                      disabled={formData.tags.length >= 5}
+                    >
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                  </div>
+
+                  {/* Tag Suggestions Dropdown */}
+                  {showSuggestions && tagSuggestions.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded shadow-lg max-h-48 overflow-y-auto">
+                      {tagSuggestions.map((tag) => (
+                        <button
+                          key={tag.name}
+                          onClick={() => handleSelectSuggestion(tag.name)}
+                          className="w-full text-left px-4 py-2 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors flex justify-between items-center"
+                          type="button"
+                        >
+                          <span className="font-medium text-gray-900 dark:text-white">{tag.name}</span>
+                          <span className="text-xs text-gray-500 dark:text-gray-400">{tag.count} questions</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {loading && newTag.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded px-4 py-2">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Loading suggestions...</p>
+                    </div>
+                  )}
                 </div>
+
                 <div className="flex justify-between mt-1">
                   <span className={`text-xs ${formData.tags.length === 0 ? 'text-red-500' : 'text-green-600'}`}>
                     {formData.tags.length === 0 ? 'At least 1 tag required' : `✓ ${formData.tags.length} tag(s) added`}
@@ -196,13 +280,13 @@ const index = () => {
                   <span className="text-xs text-gray-500">{formData.tags.length}/5 tags</span>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 mt-3">
                   {formData.tags.map((tag: any) => {
                     return (
                       <Badge
                         key={tag}
                         variant="secondary"
-                        className="bg-orange-100 text-orange-800 flex items-center gap-1"
+                        className="bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-100 flex items-center gap-1"
                       >
                         {tag}
                         <button

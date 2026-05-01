@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import Mainlayout from "@/layout/Mainlayout";
-import { subscribe, getSubscriptionStatus } from "@/lib/api";
+import { subscribe, getSubscriptionStatus, createSubscriptionOrder } from "@/lib/api";
 import { toast } from "react-toastify";
 import { Check, Crown, Sparkles, Zap, Clock } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
@@ -62,6 +62,20 @@ const SubscriptionPage = () => {
         if (user) fetchStatus();
     }, [user]);
 
+    const loadRazorpayScript = () => {
+        return new Promise((resolve) => {
+            if (typeof window !== 'undefined' && (window as any).Razorpay) {
+                resolve(true);
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+        });
+    };
+
     const handleSubscribe = async (planId: string) => {
         if (planId === 'free') {
             toast.info("You are already on the Free plan.");
@@ -75,19 +89,75 @@ const SubscriptionPage = () => {
 
         setLoading(true);
         try {
-            const { data } = await subscribe({ plan: planId });
-            toast.success(data.message);
-            setCurrentPlan(planId);
-            setSubscriptionStatus(data);
+            // 1. Create order on backend
+            const orderRes = await createSubscriptionOrder({ plan: planId });
+            const orderData = orderRes.data;
+
+            // 2. Load Razorpay script
+            const isScriptLoaded = await loadRazorpayScript();
+            if (!isScriptLoaded) {
+                toast.error("Failed to load payment gateway. Please check your connection.");
+                setLoading(false);
+                return;
+            }
+
+            // 3. Initialize Razorpay options
+            const options = {
+                key: orderData.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID, // fallback if backend doesn't send
+                amount: orderData.amount,
+                currency: orderData.currency,
+                name: "StackOverflow Clone",
+                description: `Upgrade to ${planId.toUpperCase()} Plan`,
+                order_id: orderData.orderId,
+                handler: async function (response: any) {
+                    try {
+                        setLoading(true);
+                        // 4. Verify payment on backend
+                        const { data } = await subscribe({ 
+                            plan: planId,
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_signature: response.razorpay_signature
+                        });
+                        toast.success(data.message);
+                        setCurrentPlan(planId);
+                        setSubscriptionStatus(data);
+                    } catch (err: any) {
+                        toast.error(err.response?.data?.message || "Payment verification failed.");
+                    } finally {
+                        setLoading(false);
+                    }
+                },
+                prefill: {
+                    name: user.name,
+                    email: user.email,
+                    contact: user.mobile || ""
+                },
+                theme: {
+                    color: "#f48024" // StackOverflow orange
+                }
+            };
+
+            // 5. Open Razorpay window
+            const rzp = new (window as any).Razorpay(options);
+            rzp.on('payment.failed', function (response: any) {
+                toast.error(`Payment Failed: ${response.error.description}`);
+                setLoading(false);
+            });
+            rzp.open();
+            
+            // We set loading false here because Razorpay window takes over
+            // Loading will be set to true again inside the handler when verifying
+            setLoading(false);
+
         } catch (err: any) {
+            setLoading(false);
             const message = err.response?.data?.message || "Subscription failed.";
-            if (message.includes("10:00 AM")) {
+            if (message.includes("10:00 AM") || message.includes("allowed")) {
                 toast.error(`⏰ ${message}`);
             } else {
                 toast.error(message);
             }
-        } finally {
-            setLoading(false);
         }
     };
 
