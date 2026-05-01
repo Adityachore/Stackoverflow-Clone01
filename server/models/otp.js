@@ -6,7 +6,7 @@ const otpSchema = mongoose.Schema(
     otpHash: { type: String, required: true },
     purpose: {
       type: String,
-      enum: ["registration", "password-reset", "login"],
+      enum: ["registration", "password-reset", "login", "password_reset_phone", "password_reset_email", "language_change"],
       default: "registration",
       index: true
     },

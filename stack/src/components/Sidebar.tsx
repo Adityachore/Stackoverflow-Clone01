@@ -16,8 +16,10 @@ import {
 import Link from "next/link";
 import React from "react";
 import { Badge } from "./ui/badge";
+import { useTranslation } from "@/lib/i18n";
 
 const Sidebar = ({ isopen }: any) => {
+  const { t } = useTranslation();
   return (
     <div>
       <aside
@@ -34,7 +36,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm transition-colors"
               >
                 <Home className="w-4 h-4 mr-2 lg:mr-3" />
-                Home
+                {t('nav.home') || 'Home'}
               </Link>
             </li>
             <li>
@@ -43,7 +45,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm transition-colors"
               >
                 <MessageSquareIcon className="w-4 h-4 mr-2 lg:mr-3" />
-                Questions
+                {t('nav.questions') || 'Questions'}
               </Link>
             </li>
             <li>
@@ -64,7 +66,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm transition-colors"
               >
                 <Tag className="w-4 h-4 mr-2 lg:mr-3" />
-                Tags
+                {t('nav.tags') || 'Tags'}
               </Link>
             </li>
             <li>
@@ -73,7 +75,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm transition-colors"
               >
                 <Users className="w-4 h-4 mr-2 lg:mr-3" />
-                Users
+                {t('nav.users') || 'Users'}
               </Link>
             </li>
             <li>
@@ -91,7 +93,7 @@ const Sidebar = ({ isopen }: any) => {
                 className="flex items-center px-2 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-sm transition-colors"
               >
                 <Globe className="w-4 h-4 mr-2 lg:mr-3" />
-                Social Feed
+                {t('nav.social') || 'Social Feed'}
                 <Badge
                   variant="secondary"
                   className="ml-auto text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300"

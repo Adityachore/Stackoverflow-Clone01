@@ -30,7 +30,13 @@ const getRelativeTime = (dateString: string) => {
 };
 
 // Stories Component
-const StoriesSection = ({ users, currentUser }: { users: any[], currentUser: any }) => {
+const StoriesSection = ({ users, currentUser, canPost, setActiveTab, setShowUpgradeModal }: { 
+    users: any[], 
+    currentUser: any,
+    canPost: boolean,
+    setActiveTab: (tab: 'feed' | 'create' | 'friends') => void,
+    setShowUpgradeModal: (show: boolean) => void
+}) => {
     const scrollRef = useRef<HTMLDivElement>(null);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(true);
@@ -76,7 +82,16 @@ const StoriesSection = ({ users, currentUser }: { users: any[], currentUser: any
                         className="flex gap-4 overflow-x-auto scrollbar-hide pb-2"
                     >
                         {/* Add Story */}
-                        <div className="flex flex-col items-center gap-1 cursor-pointer group">
+                        <div 
+                            onClick={() => {
+                                if (canPost) {
+                                    setActiveTab('create');
+                                } else {
+                                    setShowUpgradeModal(true);
+                                }
+                            }}
+                            className="flex flex-col items-center gap-1 cursor-pointer group"
+                        >
                             <div className="relative">
                                 <div className="w-16 h-16 rounded-full bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-600 flex items-center justify-center group-hover:scale-105 transition-transform">
                                     <Plus className="w-6 h-6 text-gray-500 dark:text-gray-300" />
@@ -148,6 +163,15 @@ const QuickStats = ({ user, postsCount }: { user: any, postsCount: number }) => 
                 <div className="text-2xl font-bold">{user?.followers?.length || 0}</div>
                 <div className="text-xs text-white/80">Followers</div>
             </div>
+        </div>
+        <div className="mt-5">
+            <Link 
+                href="/subscription"
+                className="w-full flex items-center justify-center gap-2 py-2.5 bg-white text-purple-600 rounded-xl font-bold text-sm hover:bg-gray-100 transition-colors shadow-lg shadow-black/10"
+            >
+                <Zap className="w-4 h-4 fill-purple-600" />
+                Upgrade Plan
+            </Link>
         </div>
     </div>
 );
@@ -414,8 +438,57 @@ const SocialFeed = () => {
     const [activeTab, setActiveTab] = useState<'feed' | 'create' | 'friends'>('feed');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [showUpgradeModal, setShowUpgradeModal] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const router = useRouter();
+
+    const SubscriptionModal = () => (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="bg-gradient-to-r from-purple-600 to-pink-600 p-6 text-white text-center">
+                    <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-md ring-4 ring-white/30">
+                        <Zap className="w-10 h-10 text-yellow-300 fill-yellow-300" />
+                    </div>
+                    <h2 className="text-2xl font-bold mb-1">Limit Reached!</h2>
+                    <p className="text-white/80">Unlock unlimited social features</p>
+                </div>
+                <div className="p-8 text-center">
+                    <div className="space-y-4 mb-8">
+                        <div className="flex items-center gap-3 text-left p-3 rounded-xl bg-gray-50 dark:bg-gray-700/50">
+                            <div className="w-8 h-8 bg-purple-100 dark:bg-purple-900/30 rounded-full flex items-center justify-center flex-shrink-0">
+                                <Users className="w-4 h-4 text-purple-600" />
+                            </div>
+                            <p className="text-sm text-gray-600 dark:text-gray-300">
+                                You have <span className="font-bold text-purple-600">{friendCount}</span> friends. Add more friends to increase your daily limit.
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3 text-left p-3 rounded-xl bg-gray-50 dark:bg-gray-700/50">
+                            <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/30 rounded-full flex items-center justify-center flex-shrink-0">
+                                <Sparkles className="w-4 h-4 text-blue-600" />
+                            </div>
+                            <p className="text-sm text-gray-600 dark:text-gray-300">
+                                Upgrade to <span className="font-bold text-blue-600">Premium</span> to bypass all friend-based restrictions instantly.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex flex-col gap-3">
+                        <button
+                            onClick={() => router.push('/subscription')}
+                            className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl font-bold shadow-lg shadow-purple-500/25 hover:scale-[1.02] active:scale-[0.98] transition-all"
+                        >
+                            Upgrade Now
+                        </button>
+                        <button
+                            onClick={() => setShowUpgradeModal(false)}
+                            className="w-full py-3 text-gray-500 dark:text-gray-400 font-medium hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                        >
+                            Maybe Later
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
     
     // Task 1: Posting limit tracking
     const [friendCount, setFriendCount] = useState(0);
@@ -436,11 +509,16 @@ const SocialFeed = () => {
             } catch (err) {
                 console.error("Failed to fetch friends list:", err);
             }
-            const { data } = await getAllUsers();
-            const filtered = (data || []).filter((u: any) =>
-                u._id !== user?._id && !friendIds.includes(u._id)
-            );
-            setPotentialFriends(filtered);
+            try {
+                const { data } = await getAllUsers();
+                const filtered = (data || []).filter((u: any) =>
+                    u._id !== user?._id && !friendIds.includes(u._id)
+                );
+                setPotentialFriends(filtered);
+            } catch (err) {
+                console.error("Failed to fetch potential friends:", err);
+                setPotentialFriends([]);
+            }
         } catch (err) {
             console.error("Failed to fetch users:", err);
         }
@@ -569,6 +647,12 @@ const SocialFeed = () => {
 
     const handlePost = async (e: React.FormEvent) => {
         e.preventDefault();
+        
+        if (!canPost) {
+            setShowUpgradeModal(true);
+            return;
+        }
+
         setIsPosting(true);
         try {
             let finalMediaUrl = mediaUrl;
@@ -665,6 +749,7 @@ const SocialFeed = () => {
 
     return (
         <Mainlayout>
+            {showUpgradeModal && <SubscriptionModal />}
             <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors">
                 <div className="max-w-6xl mx-auto p-4 lg:p-6">
                     {/* Header */}
@@ -767,7 +852,13 @@ const SocialFeed = () => {
                             {activeTab === 'feed' && (
                                 <>
                                     {/* Stories Section */}
-                                    <StoriesSection users={potentialFriends} currentUser={user} />
+                                    <StoriesSection 
+                                        users={potentialFriends} 
+                                        currentUser={user}
+                                        canPost={canPost}
+                                        setActiveTab={setActiveTab}
+                                        setShowUpgradeModal={setShowUpgradeModal}
+                                    />
 
                                     {/* Create Post Quick Box */}
                                     <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 mb-6">
@@ -890,7 +981,13 @@ const SocialFeed = () => {
                                                     )}
                                                     {!canPost && friendCount > 0 && (
                                                         <p className="text-xs mt-2 flex items-center gap-1">
-                                                            <span>⏰</span> Daily limit reached. Come back tomorrow!
+                                                            <span>⏰</span> Daily limit reached. <Link href="/subscription" className="underline font-bold">Upgrade now</Link> to post more!
+                                                        </p>
+                                                    )}
+                                                    {!canPost && friendCount === 0 && (
+                                                        <p className="text-xs mt-2 flex items-center gap-1 text-orange-900 dark:text-orange-200 bg-orange-100/50 dark:bg-orange-900/30 p-2 rounded-lg border border-orange-200/50">
+                                                            <Zap className="w-3 h-3 fill-orange-500" />
+                                                            <span>Want to skip the friend requirement? <Link href="/subscription" className="underline font-bold">Upgrade to Premium</Link></span>
                                                         </p>
                                                     )}
                                                 </div>

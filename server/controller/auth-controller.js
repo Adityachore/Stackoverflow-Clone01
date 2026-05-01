@@ -785,51 +785,55 @@ export const forgotPassword = async (req, res) => {
       }
     }
 
-    // If phone verification is requested and phone number exists
+    // Check if phone verification is requested and phone number exists
     if (verificationMethod === 'phone' && userData.mobile) {
       // Generate OTP for phone verification
-      const otp = generateOTP();
-      const otpHash = await bcrypt.hash(otp, 12);
-      
-      // Store OTP with TTL
-      const passwordResetOtp = new otpModel({
+      const otpIssue = await issueOtp({
         email: userData.email,
-        mobile: userData.mobile,
-        otpHash,
         purpose: 'password_reset_phone',
-        expiresAt: new Date(Date.now() + PASSWORD_RESET_OTP_TTL_MS),
-        attempts: 0
+        ttlMs: PASSWORD_RESET_OTP_TTL_MS,
+        cooldownMs: PASSWORD_RESET_OTP_RESEND_COOLDOWN_MS
       });
-      
-      await passwordResetOtp.save();
+
+      if (otpIssue.rateLimited) {
+        return res.status(429).json({ message: `Please wait ${otpIssue.retryAfterSeconds}s before requesting another OTP.` });
+      }
       
       // In production, this would send SMS via Twilio/AWS SNS
-      // For now, we return dev OTP
+      await sendSMSOTP(userData.mobile, otpIssue.otpCode, "password reset");
+      
       return res.status(200).json({
         message: "OTP sent to your registered phone number for verification",
-        requiresPhoneOTP: true,
+        requiresOTP: true,
         otpSentTo: userData.mobile,
-        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
-        ttlSeconds: PASSWORD_RESET_OTP_TTL_MS / 1000
+        devOtp: process.env.NODE_ENV !== 'production' ? otpIssue.otpCode : undefined,
+        ttlSeconds: PASSWORD_RESET_OTP_TTL_MS / 1000,
+        method: 'phone'
       });
     }
 
-    // Direct password reset (email method)
-    const newPassword = generateRandomPassword(12);
-    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    // Default: Email OTP method
+    const otpIssue = await issueOtp({
+      email: userData.email,
+      purpose: 'password-reset',
+      ttlMs: PASSWORD_RESET_OTP_TTL_MS,
+      cooldownMs: PASSWORD_RESET_OTP_RESEND_COOLDOWN_MS
+    });
 
-    userData.password = hashedPassword;
-    userData.lastPasswordReset = {
-      date: new Date(),
-      count: (lastReset && new Date(lastReset) >= today) ? resetCount + 1 : 1
-    };
+    if (otpIssue.rateLimited) {
+      return res.status(429).json({ message: `Please wait ${otpIssue.retryAfterSeconds}s before requesting another OTP.` });
+    }
 
-    await userData.save();
-    await sendPasswordResetEmail(userData.email, newPassword);
+    const otpResult = await sendEmailOTP(userData.email, otpIssue.otpCode, "password reset");
+    if (otpResult?.success === false) {
+      return res.status(500).json({ message: "Failed to send OTP to your email. Please check your SMTP settings." });
+    }
 
     res.status(200).json({
-      message: "A new password has been sent to your registered email address.",
-      resetCount: userData.lastPasswordReset.count,
+      message: "A 6-digit verification code has been sent to your registered email address.",
+      requiresOTP: true,
+      otpSentTo: userData.email,
+      devOtp: process.env.NODE_ENV !== 'production' ? otpIssue.otpCode : undefined,
       method: 'email'
     });
 
@@ -923,7 +927,7 @@ export const initiateLanguageChange = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const sendToEmail = language === 'French';
+    const sendToEmail = language === 'French' || language === 'Hindi';
     if (!sendToEmail && !isRegisteredMobile(userData.mobile)) {
       return res.status(400).json({
         message: "Mobile number not registered. Please update your profile to change to this language."
@@ -936,11 +940,11 @@ export const initiateLanguageChange = async (req, res) => {
     const resendCount = existingOtp.resendCount || 0;
 
     if (resendCount >= LANGUAGE_OTP_MAX_RESENDS) {
-      return respondGenericOtp(res);
+      return respondGenericOtp(res, sendToEmail);
     }
 
     if (lastSentAt && now - lastSentAt < LANGUAGE_OTP_RESEND_COOLDOWN_MS) {
-      return respondGenericOtp(res);
+      return respondGenericOtp(res, sendToEmail);
     }
 
     const otpCode = generateOTP();
@@ -974,7 +978,7 @@ export const initiateLanguageChange = async (req, res) => {
 
     return res.status(200).json({
       message: sendToEmail
-        ? `OTP sent to your email (${userData.email}) for language change to French`
+        ? `OTP sent to your email (${userData.email}) for language change to ${language}`
         : "OTP sent to your mobile for language change",
       otpSentTo: sendToEmail ? 'email' : 'sms',
       devOtp: process.env.NODE_ENV !== 'production' ? otpCode : undefined
@@ -1334,3 +1338,4 @@ export const removeFriend = async (req, res) => {
     res.status(500).json({ message: "Something went wrong" });
   }
 };
+

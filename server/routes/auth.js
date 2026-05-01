@@ -24,9 +24,9 @@ import {
   getFriendCount,
   getCurrentUser,
 } from "../controller/auth-controller.js";
+import auth from "../middleware/auth.js";
 
 const router = express.Router();
-import auth from "../middleware/auth.js";
 
 router.post("/signup", Signup);
 router.post("/register", registerUser);

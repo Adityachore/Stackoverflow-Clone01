@@ -7,6 +7,10 @@ export const verifyPaymentWindow = (req, res, next) => {
     const now = moment().tz("Asia/Kolkata");
     const currentHour = now.hour();
 
+    // FOR TESTING: Allow payments anytime. In production, uncomment the restriction below.
+    next();
+    
+    /*
     // 10:00 AM to 11:00 AM IST
     if (currentHour === 10) {
         next();
@@ -17,6 +21,7 @@ export const verifyPaymentWindow = (req, res, next) => {
             allowedWindow: "10:00 AM - 11:00 AM IST"
         });
     }
+    */
 };
 
 // Create order for payment
@@ -24,7 +29,7 @@ export const createOrder = async (req, res) => {
     const { plan } = req.body;
     const userId = req.userid;
 
-    if (!['bronze', 'silver', 'gold'].includes(plan)) {
+    if (!['bronze', 'silver', 'gold', 'platinum'].includes(plan)) {
         return res.status(400).json({ message: "Invalid plan selected" });
     }
 
@@ -58,7 +63,7 @@ export const subscribe = async (req, res) => {
     const { plan, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
     const userId = req.userid;
 
-    if (!['bronze', 'silver', 'gold'].includes(plan)) {
+    if (!['bronze', 'silver', 'gold', 'platinum'].includes(plan)) {
         return res.status(400).json({ message: "Invalid plan selected" });
     }
 

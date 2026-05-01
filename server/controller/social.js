@@ -166,8 +166,8 @@ export const sharePost = async (req, res) => {
 
 export const getAllUsers = async (req, res) => {
     try {
-        // Only return verified real users, sorted by reputation
-        const users = await User.find({ isVerified: true })
+        // Return all users, sorted by reputation
+        const users = await User.find({})
             .select('name _id avatar about reputation friends points')
             .sort({ reputation: -1 });
         res.status(200).json(users);

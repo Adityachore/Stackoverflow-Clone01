@@ -4,14 +4,16 @@ import Razorpay from 'razorpay';
 // Razorpay instance - initialized lazily after dotenv.config()
 let razorpayInstance = null;
 let isInitialized = false;
+let RAZORPAY_KEY_ID = '';
+let RAZORPAY_KEY_SECRET = '';
 
 // Initialize function to be called after dotenv.config()
 export function initializePaymentService() {
     if (isInitialized) return;
     isInitialized = true;
     
-    const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
-    const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
+    RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
+    RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 
     // Debug: Log what we received
     console.log('[Payment Service] Debug - RAZORPAY_KEY_ID:', RAZORPAY_KEY_ID ? '✓ Set' : '✗ Not set');
@@ -33,7 +35,8 @@ export const SUBSCRIPTION_PLANS = {
     free: { limit: 1, cost: 0, name: 'Free' },
     bronze: { limit: 5, cost: 100, name: 'Bronze' },
     silver: { limit: 10, cost: 300, name: 'Silver' },
-    gold: { limit: Infinity, cost: 1000, name: 'Gold' }
+    gold: { limit: Infinity, cost: 1000, name: 'Gold' },
+    platinum: { limit: Infinity, cost: 3000, name: 'Platinum' }
 };
 
 /**

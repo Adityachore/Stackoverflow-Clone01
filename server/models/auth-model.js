@@ -64,7 +64,7 @@ const userschema = mongoose.Schema({
 
   // Subscription-based system
   subscription: {
-    plan: { type: String, enum: ['free', 'bronze', 'silver', 'gold'], default: 'free' },
+    plan: { type: String, enum: ['free', 'bronze', 'silver', 'gold', 'platinum'], default: 'free' },
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
     validUntil: { type: Date },
     lastTransactionId: { type: String }

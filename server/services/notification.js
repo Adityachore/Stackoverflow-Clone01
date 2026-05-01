@@ -23,7 +23,9 @@ const transporter = nodemailer.createTransport({
     },
     tls: {
         rejectUnauthorized: false  // allow self-signed certs in dev
-    }
+    },
+    debug: true, // Enable debug output
+    logger: true // Log information to console
 });
 
 /**

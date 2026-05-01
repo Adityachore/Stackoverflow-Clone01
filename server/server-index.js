@@ -1,15 +1,10 @@
-import dotenv from "dotenv";
-dotenv.config();
-
-// Initialize payment service AFTER dotenv.config()
-import { initializePaymentService } from "./services/payment.js";
-initializePaymentService();
-
+import "./load-env.js";
 import express from "express";
 import cors from "cors";
 import http from "http";
 import { Server as IOServer } from "socket.io";
 import mongoose from "mongoose";
+import { initializePaymentService } from "./services/payment.js";
 import userroutes from "./routes/auth.js"
 import questionroute from "./routes/question.js"
 import answerroutes from "./routes/answer.js"
@@ -21,6 +16,9 @@ import friendsroutes from "./routes/friends.js"
 import followroutes from "./routes/follow.js"
 import stackoverflowroutes from "./routes/stackoverflow.js"
 import roleroutes from "./routes/roles.js"
+
+// Initialize services
+initializePaymentService();
 
 const app = express();
 // HTTP server for Socket.IO

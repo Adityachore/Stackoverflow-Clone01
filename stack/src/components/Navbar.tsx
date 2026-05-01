@@ -1,5 +1,6 @@
 import { useAuth } from "@/lib/AuthContext";
 import { useTheme } from "@/lib/ThemeContext";
+import { useTranslation } from "@/lib/i18n";
 import { Menu, Search, Sun, Moon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -14,6 +15,7 @@ import LanguageSwitcher from "./LanguageSwitcher";
 const Navbar = ({ handleslidein }: any) => {
   const { user, Logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useTranslation();
   const router = useRouter();
   const [hasMounted, setHasMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -48,9 +50,9 @@ const Navbar = ({ handleslidein }: any) => {
 
           <div className="hidden sm:flex gap-1">
             {[
-              { label: "About", href: "/about" },
-              { label: "Products", href: "/products" },
-              { label: "For Teams", href: "/teams" },
+              { label: t('nav.home') || 'Home', href: "/about" },
+              { label: t('nav.questions') || 'Questions', href: "/products" },
+              { label: 'For Teams', href: "/teams" },
             ].map((item) => (
               <Link
                 key={item.label}
@@ -77,7 +79,7 @@ const Navbar = ({ handleslidein }: any) => {
           >
             <input
               type="text"
-              placeholder="Search..."
+              placeholder={t('common.loading') ? 'Search...' : 'Search...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full max-w-[600px] pl-9 pr-3 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-orange-300"
@@ -104,7 +106,7 @@ const Navbar = ({ handleslidein }: any) => {
               href="/auth"
               className="text-sm font-medium text-[#454545] bg-[#e7f8fe] hover:bg-[#d3e4eb] border border-blue-500 px-4 py-1.5 rounded transition"
             >
-              Log in
+              {t('common.login') || 'Log in'}
             </Link>
           ) : (
             <>
@@ -119,7 +121,7 @@ const Navbar = ({ handleslidein }: any) => {
                 onClick={handlelogout}
                 className="text-sm font-medium text-[#454545] bg-[#e7f8fe] hover:bg-[#d3e4eb] border border-blue-500 px-4 py-1.5 rounded transition"
               >
-                Log out
+                {t('common.logout') || 'Log out'}
               </button>
             </>
           )}

@@ -40,6 +40,14 @@ const PLANS = [
         limit: "Unlimited Questions",
         features: ["24/7 Support", "Top Visibility", "Gold Profile Badge", "Ad-free Experience", "Early Access Features"],
         color: "yellow"
+    },
+    {
+        id: "platinum",
+        name: "Platinum",
+        price: "₹3000/mo",
+        limit: "Unlimited + Social Pro",
+        features: ["All Gold Features", "Priority Verified Badge", "Advanced Analytics", "Personal Consultant", "Direct Support Channel"],
+        color: "indigo"
     }
 ];
 
@@ -164,6 +172,7 @@ const SubscriptionPage = () => {
     const getIcon = (planId: string) => {
         switch(planId) {
             case 'gold': return <Crown className="w-6 h-6 text-yellow-500" />;
+            case 'platinum': return <Crown className="w-6 h-6 text-indigo-600" />;
             case 'silver': return <Sparkles className="w-6 h-6 text-gray-400" />;
             case 'bronze': return <Zap className="w-6 h-6 text-amber-600" />;
             default: return null;
@@ -195,7 +204,7 @@ const SubscriptionPage = () => {
                     </div>
                 )}
 
-                <div className="grid md:grid-cols-4 gap-6">
+                <div className="grid md:grid-cols-5 gap-6">
                     {PLANS.map((plan) => {
                         const isCurrentPlan = currentPlan === plan.id;
                         const isGold = plan.id === 'gold';

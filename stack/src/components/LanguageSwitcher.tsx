@@ -53,7 +53,7 @@ export function LanguageSwitcher({ variant = 'button' }: LanguageSwitcherProps) 
       setError('Unable to find your account. Please re-login.');
       return;
     }
-    if (languageName !== 'French' && !user.mobile) {
+    if (languageName !== 'French' && languageName !== 'Hindi' && !user.mobile) {
       setError('Add a phone number in your profile to change language.');
       return;
     }
@@ -171,7 +171,7 @@ export function LanguageSwitcher({ variant = 'button' }: LanguageSwitcherProps) 
           </DialogTitle>
           <DialogDescription>
             {otpSent
-              ? `Enter the OTP sent to your ${pendingLocale === 'fr' ? 'email' : 'phone'} to confirm the language change.`
+              ? `Enter the OTP sent to your ${pendingLocale === 'fr' || pendingLocale === 'hi' ? 'email' : 'phone'} to confirm the language change.`
               : 'Select your preferred language. Logged-in users will need to verify via OTP.'}
           </DialogDescription>
         </DialogHeader>
@@ -189,7 +189,7 @@ export function LanguageSwitcher({ variant = 'button' }: LanguageSwitcherProps) 
                 Changing to: <strong>{SUPPORTED_LOCALES.find(l => l.code === pendingLocale)?.nativeName}</strong>
               </p>
               <p className="text-xs text-gray-400">
-                {pendingLocale === 'fr' ? '📧 OTP sent via Email' : '📱 OTP sent via SMS'}
+                {pendingLocale === 'fr' || pendingLocale === 'hi' ? '📧 OTP sent via Email' : '📱 OTP sent via SMS'}
               </p>
               {devOtp && (
                 <p className="mt-2 text-xs text-amber-700 bg-amber-50 rounded px-2 py-1 inline-block">
@@ -201,12 +201,12 @@ export function LanguageSwitcher({ variant = 'button' }: LanguageSwitcherProps) 
               type="text"
               value={otp}
               onChange={(e) => setOtp(e.target.value)}
-              placeholder={pendingLocale === 'fr' ? 'Enter Email OTP' : 'Enter SMS OTP'}
+              placeholder={pendingLocale === 'fr' || pendingLocale === 'hi' ? 'Enter Email OTP' : 'Enter SMS OTP'}
               maxLength={6}
               className="w-full rounded-md border border-gray-300 px-3 py-2 text-center text-lg tracking-widest"
             />
             <p className="text-xs text-gray-500 text-center">
-              {pendingLocale === 'fr'
+              {pendingLocale === 'fr' || pendingLocale === 'hi'
                 ? 'Check your email for the OTP.'
                 : 'Check your mobile SMS for the OTP.'}
             </p>
